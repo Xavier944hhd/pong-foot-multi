@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pong Multijoueur P2P - Gratuit & Accessible à Tous !</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #228B22, #90EE90);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            height: 100vh;
+            font-family: Arial, sans-serif;
+            color: white;
+            overflow: hidden;
+        }
+        canvas {
+            border: 4px solid white;
+            border-radius: 10px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+            background: #000;
+            max-width: 100%;
+            max-height: 70vh;
+            cursor: none;
+        }
+        #ui {
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 18px;
+            text-shadow: 2px 2px 4px black;
+        }
+        #instructions {
+            text-align: center;
+            font-size: 16px;
+            max-width: 800px;
+            text-shadow: 1px 1px 2px black;
+        }
+        #fullscreenBtn {
+            background: rgba(0,0,0,0.7);
+            color: white;
+            border: 2px solid white;
+            padding: 10px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            border-radius: 5px;
+            margin-top: 10px;
+            transition: all 0.3s;
+        }
+        #fullscreenBtn:hover {
+            background: rgba(255,255,255,0.2);
+            transform: scale(1.05);
+        }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1>⚽ Pong Foot Multijoueur P2P ⚽</h1>
+        <p>NetplayJS gère tout : connexion auto via code !</p>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+    <button id="fullscreenBtn">Plein Écran</button>
+    <div id="instructions">
+        <strong>Comment jouer :</strong><br>
+        1. Ouvre ce fichier dans <strong>2 navigateurs/PC</strong> (même lien).<br>
+        2. Le 1er devient <strong>hôte</strong> : copie le <strong>code de salle</strong> généré.<br>
+        3. Le 2e colle le code et rejoint.<br>
+        <strong>Contrôles :</strong> Flèches <strong>↑ HAUT / ↓ BAS</strong> pour ta raquette (Joueur Gauche/Droite).<br>
+        Premier à <strong>11 points</strong> gagne ! Partage le lien pour jouer avec n'importe qui. 🌐
+    </div>
+
+    <script src="https://unpkg.com/netplayjs@0.4.1/dist/netplay.js" 
+            integrity="sha384-6Yb8LWAT488jwK+nIjvD4S5/poq1Xn69NYjH1RXKHoaUOaFJrKQ1rfGQgKm8oQjX" 
+            crossorigin="anonymous"></script>
+    <script>
+        class PongFoot extends netplayjs.Game {
+            constructor() {
+                super();
+                this.paddle1Y = 200;
+                this.paddle2Y = 200;
+                this.ballX = 500;
+                this.ballY = 250;
+                this.ballVX = 0;
+                this.ballVY = 0;
+                this.score1 = 0;
+                this.score2 = 0;
+                this.paddleHeight = 120;
+                this.paddleWidth = 20;
+                this.ballRadius = 12;
+                this.winningScore = 11;
+            }
+
+            tick(playerInputs) {
+                const dt = this.timestep / 1000;
+
+                // Paddles (flèches haut/bas)
+                for (const [player, input] of playerInputs.entries()) {
+                    const paddleSpeed = 450;
+                    const keys = input.arrowKeys();
+                    let dy = 0;
+                    if (keys.up === -1) dy -= paddleSpeed;
+                    if (keys.down === 1) dy += paddleSpeed;
+                    if (player.getID() === 0) {
+                        this.paddle1Y += dy * dt;
+                    } else if (player.getID() === 1) {
+                        this.paddle2Y += dy * dt;
+                    }
+                }
+
+                // Clamp paddles
+                this.paddle1Y = Math.max(0, Math.min(500 - this.paddleHeight, this.paddle1Y));
+                this.paddle2Y = Math.max(0, Math.min(500 - this.paddleHeight, this.paddle2Y));
+
+                // Ball launch if stopped
+                if (this.ballVX === 0 && this.ballVY === 0) {
+                    this.ballVX = (Math.random() > 0.5 ? 1 : -1) * 350;
+                    this.ballVY = (Math.random() - 0.5) * 250;
+                }
+
+                // Ball physics
+                this.ballX += this.ballVX * dt;
+                this.ballY += this.ballVY * dt;
+
+                // Top/bottom walls
+                if (this.ballY <= this.ballRadius || this.ballY >= 500 - this.ballRadius) {
+                    this.ballVY *= -1;
+                    this.ballY = Math.max(this.ballRadius, Math.min(500 - this.ballRadius, this.ballY));
+                }
+
+                // Paddle 1 (gauche, bleu)
+                const p1X = 50;
+                const hitBox1 = this.paddleWidth / 2 + this.ballRadius;
+                if (Math.abs(this.ballX - p1X) < hitBox1 &&
+                    this.ballY > this.paddle1Y && this.ballY < this.paddle1Y + this.paddleHeight) {
+                    this.ballVX = Math.abs(this.ballVX) * 1.08;
+                    const hitPos = (this.ballY - (this.paddle1Y + this.paddleHeight / 2)) / (this.paddleHeight / 2);
+                    this.ballVY = hitPos * 300;
+                }
+
+                // Paddle 2 (droite, rouge)
+                const p2X = 950 - this.paddleWidth;
+                const hitBox2 = this.paddleWidth / 2 + this.ballRadius;
+                if (Math.abs(this.ballX - p2X) < hitBox2 &&
+                    this.ballY > this.paddle2Y && this.ballY < this.paddle2Y + this.paddleHeight) {
+                    this.ballVX = -Math.abs(this.ballVX) * 1.08;
+                    const hitPos = (this.ballY - (this.paddle2Y + this.paddleHeight / 2)) / (this.paddleHeight / 2);
+                    this.ballVY = hitPos * 300;
+                }
+
+                // Goals
+                if (this.ballX < 0) {
+                    this.score2++;
+                    this.resetBall();
+                } else if (this.ballX > 1000) {
+                    this.score1++;
+                    this.resetBall();
+                }
+            }
+
+            resetBall() {
+                this.ballX = 500;
+                this.ballY = 250;
+                this.ballVX = 0;
+                this.ballVY = 0;
+            }
+
+            draw(canvas) {
+                const ctx = canvas.getContext('2d');
+
+                // Terrain vert foncé
+                const grad = ctx.createLinearGradient(0, 0, 0, 500);
+                grad.addColorStop(0, '#228B22');
+                grad.addColorStop(1, '#006400');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, 1000, 500);
+
+                // Ligne milieu
+                ctx.strokeStyle = '#FFF';
+                ctx.lineWidth = 6;
+                ctx.setLineDash([20, 20]);
+                ctx.beginPath();
+                ctx.moveTo(500, 0);
+                ctx.lineTo(500, 500);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                // Raquettes
+                ctx.fillStyle = '#1E90FF'; // Bleu équipe 1
+                ctx.fillRect(30, this.paddle1Y, this.paddleWidth, this.paddleHeight);
+                ctx.fillStyle = '#FF4500'; // Rouge équipe 2
+                ctx.fillRect(950 - this.paddleWidth, this.paddle2Y, this.paddleWidth, this.paddleHeight);
+
+                // Ballon foot réaliste
+                ctx.save();
+                ctx.translate(this.ballX, this.ballY);
+                ctx.beginPath();
+                ctx.arc(0, 0, this.ballRadius, 0, Math.PI * 2);
+                const ballGrad = ctx.createRadialGradient(0, 0, 0, 4, 4, this.ballRadius);
+                ballGrad.addColorStop(0, '#FFF');
+                ballGrad.addColorStop(1, '#F5F5DC');
+                ctx.fillStyle = ballGrad;
+                ctx.fill();
+                ctx.strokeStyle = '#333';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Motifs pentagones
+                ctx.fillStyle = '#000';
+                ctx.beginPath();
+                ctx.arc(5, -3, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(-6, 4, 3, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                // Scores
+                ctx.fillStyle = '#FFF';
+                ctx.font = 'bold 80px Arial';
+                ctx.textAlign = 'center';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(this.score1.toString(), 250, 120);
+                ctx.fillText(this.score2.toString(), 750, 120);
+
+                // Victoire
+                if (this.score1 >= this.winningScore || this.score2 >= this.winningScore) {
+                    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+                    ctx.fillRect(0, 150, 1000, 200);
+                    ctx.fillStyle = '#FFD700';
+                    ctx.font = 'bold 48px Arial';
+                    ctx.fillText((this.score1 >= this.winningScore ? 'Joueur 1 GAGNE !' : 'Joueur 2 GAGNE !'), 500, 250);
+                }
+            }
+        }
+
+        PongFoot.timestep = 1000 / 60;
+        PongFoot.canvasSize = { width: 1000, height: 500 };
+
+        // Lancer le jeu
+        new netplayjs.RollbackWrapper(PongFoot).start();
+
+        // Plein écran
+        const canvas = document.getElementById('gameCanvas');
+        const fsBtn = document.getElementById('fullscreenBtn');
+        async function toggleFS() {
+            if (!document.fullscreenElement) {
+                await canvas.requestFullscreen();
+            } else {
+                await document.exitFullscreen();
+            }
+        }
+        fsBtn.onclick = toggleFS;
+    </script>
+</body>
+</html>
